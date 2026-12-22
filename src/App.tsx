@@ -4,6 +4,7 @@ import { Activity, ArrowDownToLine, ArrowLeft, Bell, Check, CheckCircle2, Chevro
 import FieldPlacer from './components/FieldPlacer';
 import { buildSignedPdf, toBase64 } from './lib/pdf';
 import { supabase, cloudEnabled } from './lib/supabase';
+import { loadDocs, saveDocs } from './lib/storage';
 import type { Doc, Field, Signer, Status } from './types';
 
 const seed:Doc[] = [
@@ -15,14 +16,17 @@ const fmtDate=()=>new Date().toLocaleDateString('pt-BR',{day:'2-digit',month:'sh
 // O traço é claro na tela escura; no PDF (papel branco) precisa ser escuro.
 function inkImage(source:HTMLCanvasElement){const c=document.createElement('canvas');c.width=source.width;c.height=source.height;const ctx=c.getContext('2d')!;ctx.drawImage(source,0,0);ctx.globalCompositeOperation='source-in';ctx.fillStyle='#1a1a4d';ctx.fillRect(0,0,c.width,c.height);return c.toDataURL('image/png')}
 function App(){
- const [docs,setDocs]=useState<Doc[]>(()=>{try{return JSON.parse(localStorage.getItem('sf-docs')||'null')||seed}catch{return seed}});
+ const [docs,setDocs]=useState<Doc[]>([]); const [loaded,setLoaded]=useState(false);
  const [active,setActive]=useState('Visão geral'); const [query,setQuery]=useState(''); const [showNew,setShowNew]=useState(false); const [selected,setSelected]=useState<Doc|null>(null); const [menu,setMenu]=useState(false); const [mobile,setMobile]=useState(false);
- useEffect(()=>{try{localStorage.setItem('sf-docs',JSON.stringify(docs))}catch{alert('O armazenamento do navegador está cheio. As últimas alterações não serão salvas.')}},[docs]);
+ useEffect(()=>{loadDocs().then(saved=>{setDocs(saved||seed);setLoaded(true)}).catch(()=>alert('Não foi possível abrir o armazenamento do navegador. Recarregue a página.'))},[]);
+ // Só grava depois de carregar, para não sobrescrever os documentos salvos.
+ useEffect(()=>{if(loaded)saveDocs(docs).catch(()=>alert('Não foi possível salvar. Verifique o espaço livre no navegador; as últimas alterações podem se perder.'))},[docs,loaded]);
  const filtered=useMemo(()=>docs.filter(d=>d.name.toLowerCase().includes(query.toLowerCase())),[docs,query]);
  const update=(d:Doc)=>{setDocs(old=>old.map(x=>x.id===d.id?d:x));setSelected(d)};
  const remove=(id:string)=>{setDocs(old=>old.filter(d=>d.id!==id));setSelected(null)};
  const add=(d:Doc)=>{setDocs(old=>[d,...old]);setShowNew(false);setSelected(d)};
  const signed=docs.filter(d=>d.status==='Assinado').length, pending=docs.filter(d=>d.status==='Pendente').length;
+ if(!loaded)return null;
  return <div className="app-shell">
   <aside className={`sidebar ${mobile?'open':''}`}>
    <div className="brand"><div className="brand-mark"><FileSignature size={21}/></div><span>sign<span className="brand-accent">flow</span></span></div>
